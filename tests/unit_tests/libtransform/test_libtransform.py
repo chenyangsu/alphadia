@@ -158,6 +158,54 @@ def test_multiplex_library():
         )
 
 
+def test_multiplex_library_recalculates_precursor_mz():
+    """Multiplexing shifts heavy-channel precursor m/z to match translated modifications."""
+    precursor_df = pd.DataFrame(
+        {
+            "sequence": ["AGHCEWQMK", "AGHCEWQMK"],
+            "mods": ["mTRAQ@K", "mTRAQ@K"],
+            "mod_sites": ["9", "9"],
+            "nAA": [9, 9],
+            "charge": [2, 3],
+        }
+    )
+
+    test_lib = SpecLibBase()
+    test_lib.precursor_df = precursor_df
+    test_lib.calc_precursor_mz()
+    test_lib.calc_fragment_mz_df()
+
+    multiplex_mapping = [
+        {"channel_name": 0, "modifications": {"mTRAQ@K": "mTRAQ@K"}},
+        {"channel_name": 4, "modifications": {"mTRAQ@K": "mTRAQ:13C(3)15N(1)@K"}},
+        {"channel_name": 8, "modifications": {"mTRAQ@K": "mTRAQ:13C(6)15N(2)@K"}},
+    ]
+
+    result_lib = MultiplexLibrary(multiplex_mapping).forward(test_lib)
+
+    expected_lib = result_lib.copy()
+    expected_lib.calc_precursor_mz()
+    np.testing.assert_allclose(
+        result_lib.precursor_df["precursor_mz"].to_numpy(),
+        expected_lib.precursor_df["precursor_mz"].to_numpy(),
+        rtol=0,
+        atol=1e-6,
+    )
+
+    # Heavy channels must have shifted precursor m/z relative to channel 0
+    ch0_z2 = result_lib.precursor_df.query("channel == 0 and charge == 2")[
+        "precursor_mz"
+    ].iloc[0]
+    ch4_z2 = result_lib.precursor_df.query("channel == 4 and charge == 2")[
+        "precursor_mz"
+    ].iloc[0]
+    ch8_z2 = result_lib.precursor_df.query("channel == 8 and charge == 2")[
+        "precursor_mz"
+    ].iloc[0]
+    assert np.isclose(ch4_z2 - ch0_z2, 2.00355, atol=1e-4)
+    assert np.isclose(ch8_z2 - ch0_z2, 4.00710, atol=1e-4)
+
+
 def test_precursor_initializer_drop_decoys():
     """Test that PrecursorInitializer drops decoys when drop_decoys=True."""
     speclib = SpecLibBase()

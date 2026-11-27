@@ -70,6 +70,7 @@ class MultiplexLibrary(ProcessingStep):
                 ].str.replace(original_mod, channel_mod)
                 channel_lib._precursor_df["channel"] = channel
 
+            channel_lib.calc_precursor_mz()
             channel_lib.calc_fragment_mz_df()
             channel_lib_list.append(channel_lib)
 
